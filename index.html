@@ -1,0 +1,100 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notifiche</title>
+<style>
+body{font-family:sans-serif;background:#111;color:#eee;margin:0;padding:8px;text-align:center;font-size:14px}
+input,select,textarea,button{font-size:15px;padding:7px;margin:3px 0;width:100%;box-sizing:border-box;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
+button{background:#2a6;border:0}
+.r{display:flex;gap:6px}
+.r>*{flex:1;min-width:0}
+#bell{font-size:50px;margin-top:20px}
+.m{background:#222;border-radius:8px;padding:6px;margin:4px 0;text-align:left}
+#out{min-height:60px}
+#cnt{color:#fa0;margin-top:6px}
+.hide{display:none}
+</style></head><body>
+
+<div id="home"><div id="bell">🔔</div><p>Nessuna notifica</p>
+<input id="cerca" type="text" placeholder="scrivi qui" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+
+<div id="chiave" class="hide"><p>Chiave di 6 cifre</p>
+<input id="k" type="text" inputmode="numeric" maxlength="6" autocomplete="off">
+<button onclick="entra()">Entra</button><p id="err"></p></div>
+
+<div id="app" class="hide">
+<div class="r"><select id="io"></select><select id="a"></select></div>
+<textarea id="t" rows="2" placeholder="Messaggio"></textarea>
+<div class="r"><button onclick="invia()">Invia</button><button onclick="leggi()">Leggi i miei</button></div>
+<div class="r"><button onclick="spia()">Leggi tutti</button><button onclick="agg()">+ Contatto</button></div>
+<button onclick="esci()">Esci</button>
+<div id="ctl" class="r hide"><button id="blocca" onclick="blocca()">Blocca</button><button onclick="pulisci()">Cancella</button></div>
+<div id="out"></div></div>
+
+<script>
+const ACCESSO="ab12";
+const DURATA=30;
+const CH="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,;:!?@#$%&*()-_+=/'\"<>[]{}^~|";
+const N=CH.length;
+let key="",fails=0,tm=null,left=0,frozen=false;
+const $=i=>document.getElementById(i);
+const e=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let C,M;
+try{C=JSON.parse(localStorage.c||'["Anna","Luca"]');M=JSON.parse(localStorage.m||'[]')}catch(x){C=["Anna","Luca"];M=[]}
+const save=()=>{try{localStorage.c=JSON.stringify(C);localStorage.m=JSON.stringify(M)}catch(x){}};
+
+function rnd(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function rotors(k){const r=rnd(parseInt(k));const R=[];
+for(let j=0;j<3;j++){const p=[...Array(N).keys()];
+for(let i=N-1;i>0;i--){const x=Math.floor(r()*(i+1));[p[i],p[x]]=[p[x],p[i]]}
+const inv=[];p.forEach((v,i)=>inv[v]=i);R.push([p,inv])}return R}
+function go(txt,k,dec){const R=rotors(k);
+let o=[(+k[0]*7)%N,(+k[2]*11)%N,(+k[4]*13)%N];let out="";
+for(const c of txt){let x=CH.indexOf(c);if(x<0){out+=c;continue}
+if(!dec){for(let j=0;j<3;j++)x=(R[j][0][(x+o[j])%N]-o[j]+N)%N}
+else{for(let j=2;j>=0;j--)x=(R[j][1][(x+o[j])%N]-o[j]+N)%N}
+out+=CH[x];o[0]=(o[0]+1)%N;
+if(o[0]==0){o[1]=(o[1]+1)%N;if(o[1]==0)o[2]=(o[2]+1)%N}}
+return out}
+
+$('cerca').addEventListener('input',function(){
+if(this.value.trim().toLowerCase()==ACCESSO.toLowerCase()){this.value="";
+$('home').classList.add('hide');$('chiave').classList.remove('hide')}});
+
+function entra(){const k=$('k').value;
+if(!/^\d{6}$/.test(k)){$('err').textContent="Servono 6 cifre";return}
+if(!localStorage.chk){localStorage.chk=go("OK",k)}
+else if(go(localStorage.chk,k,1)!="OK"){
+if(++fails>=3){localStorage.clear();M=[];C=["Anna","Luca"];$('err').textContent="Dati cancellati"}
+else $('err').textContent="Chiave errata";return}
+key=k;$('k').value="";$('err').textContent="";
+$('chiave').classList.add('hide');$('app').classList.remove('hide');menu()}
+
+function menu(){
+$('io').innerHTML=["Io",...C].map(n=>`<option value="${e(n)}">Chi sono: ${e(n)}</option>`).join("");
+$('a').innerHTML=["Tutti",...C].map(n=>`<option value="${e(n)}">A: ${e(n)}</option>`).join("")}
+
+function invia(){const t=$('t').value;if(!t)return;
+const me=$('io').value,a=$('a').value;
+const dest=a=="Tutti"?["Io",...C].filter(n=>n!=me):[a];
+dest.forEach(d=>M.push({f:me,t:d,x:go(t,key)}));
+$('t').value="";save();pulisci();$('out').textContent="Inviato"}
+
+function pulisci(){clearInterval(tm);tm=null;frozen=false;
+$('out').innerHTML="";$('ctl').classList.add('hide');$('blocca').textContent="Blocca"}
+
+function tick(){$('cnt').textContent=frozen?"Bloccato":"Sparisce tra "+left+" s"}
+
+function blocca(){frozen=!frozen;
+$('blocca').textContent=frozen?"Riprendi":"Blocca";tick()}
+
+function mostra(L){pulisci();const o=$('out');
+if(!L.length){o.textContent="Niente di nuovo";setTimeout(()=>{if(!tm)o.innerHTML=""},3000);return}
+o.innerHTML=L.map(m=>`<div class="m"><b>${e(m.f)} → ${e(m.t)}</b><br>${e(go(m.x,key,1))}</div>`).join("")+'<div id="cnt"></div>';
+left=DURATA;$('ctl').classList.remove('hide');tick();
+tm=setInterval(()=>{if(!frozen){left--;if(left<=0){pulisci();return}tick()}},1000)}
+
+function leggi(){const me=$('io').value;
+const L=M.filter(m=>m.t==me);M=M.filter(m=>m.t!=me);save();mostra(L)}
+function spia(){if($('io').value!="Io")return;mostra(M)}
+function agg(){const n=prompt("Nome");if(n){C.push(n);save();menu()}}
+function esci(){key="";pulisci();
+$('app').classList.add('hide');$('home').classList.remove('hide')}
+</script></body></html>
