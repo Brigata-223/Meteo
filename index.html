@@ -5,7 +5,153 @@ input,select,textarea,button{font-size:15px;padding:7px;margin:3px 0;width:100%;
 button{background:#2a6;border:0}
 .r{display:flex;gap:6px}
 .r>*{flex:1;min-width:0}
+#<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notifiche</title>
+<style>
+body{font-family:sans-serif;background:#111;color:#eee;margin:0;padding:8px;text-align:center;font-size:14px}
+input,select,textarea,button{font-size:15px;padding:7px;margin:3px 0;width:100%;box-sizing:border-box;border-radius:8px;border:1px solid #444;background:#222;color:#eee}
+button{background:#2a6;border:0}
+.r{display:flex;gap:6px}.r>*{flex:1;min-width:0}
 #bell{font-size:50px;margin-top:20px}
+.m{background:#222;border-radius:8px;padding:6px;margin:4px 0;text-align:left}
+#cnt{color:#fa0;margin-top:6px}
+.hide{display:none}
+small{color:#888;word-break:break-all}
+</style></head><body>
+
+<div id="home"><div id="bell">🔔</div><p>Nessuna notifica</p>
+<input id="cerca" type="text" placeholder="scrivi qui" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+
+<div id="chiave" class="hide"><p id="ktit">Chiave di 6 cifre</p>
+<input id="k" type="text" inputmode="numeric" maxlength="6" autocomplete="off">
+<button id="kb" onclick="entra()">Entra</button><p id="err"></p><small class="id"></small></div>
+
+<div id="reg" class="hide"><p>Inserisci il tuo nome e il codice d'invito</p>
+<input id="nome" maxlength="20" placeholder="Nome" autocomplete="off">
+<input id="cod" placeholder="Codice d'invito" autocomplete="off" autocapitalize="off">
+<button onclick="rich()">Invia richiesta</button><p id="regst"></p>
+<p><small>L'amministratore del gruppo può leggere tutti i messaggi.</small></p><small class="id"></small></div>
+
+<div id="app" class="hide">
+<div class="r"><select id="a"></select><button onclick="esci()">Esci</button></div>
+<textarea id="t" rows="2" placeholder="Messaggio"></textarea>
+<div class="r"><button onclick="invia()">Invia</button><button onclick="leggi()">Leggi i miei</button></div>
+<div id="adm" class="hide">
+<div class="r"><button onclick="tutti()">Leggi tutti</button><button onclick="invito()">Nuovo invito</button></div>
+<div id="inv"></div><div id="rq"></div><div id="mb"></div></div>
+<div id="ctl" class="r hide"><button id="blocca" onclick="blocca()">Blocca</button><button onclick="pulisci()">Cancella</button></div>
+<div id="out"></div></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,signInAnonymously,signOut} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getDatabase,ref,get,set,remove,push,update,onValue} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+const app=initializeApp({apiKey:"AIzaSyBcYpuL57hQPWEK9UeJhDOKC6ML63CxhmY",authDomain:"meteo-notifiche.firebaseapp.com",databaseURL:"https://meteo-notifiche-default-rtdb.europe-west1.firebasedatabase.app",projectId:"meteo-notifiche",storageBucket:"meteo-notifiche.firebasestorage.app",messagingSenderId:"902145759291",appId:"1:902145759291:web:8377d91be37e1fd1fda41e"});
+const auth=getAuth(app),db=getDatabase(app);
+const ACCESSO="ab12",DURATA=30;
+const CH="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,;:!?@#$%&*()-_+=/'\"<>[]{}^~|";
+const N=CH.length;
+let uid="",me=null,key="",fails=0,mode="",prova="",started=false,tm=null,left=0,frozen=false,M={};
+const $=i=>document.getElementById(i);
+const e=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const show=i=>{["home","chiave","reg","app"].forEach(x=>$(x).classList.add("hide"));$(i).classList.remove("hide")};
+
+function rnd(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function rotors(k){const r=rnd(parseInt(k));const R=[];
+for(let j=0;j<3;j++){const p=[...Array(N).keys()];
+for(let i=N-1;i>0;i--){const x=Math.floor(r()*(i+1));[p[i],p[x]]=[p[x],p[i]]}
+const inv=[];p.forEach((v,i)=>inv[v]=i);R.push([p,inv])}return R}
+function go(txt,k,dec){const R=rotors(k);
+let o=[(+k[0]*7)%N,(+k[2]*11)%N,(+k[4]*13)%N];let out="";
+for(const c of txt){let x=CH.indexOf(c);if(x<0){out+=c;continue}
+if(!dec){for(let j=0;j<3;j++)x=(R[j][0][(x+o[j])%N]-o[j]+N)%N}
+else{for(let j=2;j>=0;j--)x=(R[j][1][(x+o[j])%N]-o[j]+N)%N}
+out+=CH[x];o[0]=(o[0]+1)%N;
+if(o[0]==0){o[1]=(o[1]+1)%N;if(o[1]==0)o[2]=(o[2]+1)%N}}
+return out}
+
+signInAnonymously(auth).then(c=>{uid=c.user.uid;
+document.querySelectorAll(".id").forEach(x=>x.textContent="ID: "+uid);
+onValue(ref(db,"posta/"+uid),s=>{$("bell").textContent=s.exists()?"🔔•":"🔔"},()=>{})}).catch(()=>{});
+
+$("cerca").addEventListener("input",async function(){
+if(this.value.trim().toLowerCase()!=ACCESSO)return;this.value="";
+try{const s=await get(ref(db,"membri/"+uid));if(s.exists()){me=s.val();return pronto()}}catch(x){}
+try{await set(ref(db,"membri/"+uid),{nome:"Admin",admin:true});me={nome:"Admin",admin:true};return pronto()}catch(x){}
+show("reg")});
+
+async function pronto(){show("chiave");$("err").textContent="";
+try{prova=(await get(ref(db,"prova"))).val()||""}catch(x){prova=""}
+mode=prova?"v":(me.admin?"c":"x");
+$("ktit").textContent=mode=="c"?"Scegli la chiave di 6 cifre":mode=="x"?"Gruppo non ancora pronto":"Chiave di 6 cifre"}
+
+async function rich(){const n=$("nome").value.trim().slice(0,20),c=$("cod").value.trim(),st=$("regst");
+if(!n||!c){st.textContent="Scrivi nome e codice";return}
+try{await set(ref(db,"richieste/"+uid),{nome:n,codice:c});st.textContent="Richiesta inviata. Attendi l'approvazione.";
+const off=onValue(ref(db,"membri/"+uid),s=>{if(s.exists()){off();me=s.val();pronto()}})}
+catch(x){st.textContent="Codice non valido o database non pronto"}}
+
+async function entra(){const k=$("k").value,er=$("err");
+if(mode=="x")return;
+if(!/^\d{6}$/.test(k)){er.textContent="Servono 6 cifre";return}
+if(mode=="c"){prova=go("OK",k);try{await set(ref(db,"prova"),prova)}catch(x){er.textContent="Errore";return}}
+else if(go(prova,k,1)!="OK"){if(++fails>=3){fails=0;return blocco()}er.textContent="Chiave errata";return}
+key=k;$("k").value="";er.textContent="";avvia()}
+
+async function blocco(){const er=$("err");
+if(me.admin){er.textContent="Bloccato per 60 s";$("kb").disabled=true;setTimeout(()=>{$("kb").disabled=false;er.textContent=""},60000);return}
+try{await remove(ref(db,"membri/"+uid))}catch(x){}
+try{await signOut(auth)}catch(x){}
+localStorage.clear();location.reload()}
+
+function avvia(){show("app");$("adm").classList.toggle("hide",!me.admin);
+if(started)return;started=true;
+onValue(ref(db,"membri"),s=>{M=s.val()||{};menu()});
+if(me.admin)onValue(ref(db,"richieste"),s=>{const R=s.val()||{};
+$("rq").innerHTML=Object.keys(R).map(u=>`<div class="m">${e(R[u].nome)} · ${e(R[u].codice)}<div class="r"><button onclick="ap('${u}')">Approva</button><button onclick="rif('${u}')">Rifiuta</button></div></div>`).join("")})}
+
+function menu(){const ks=Object.keys(M).filter(u=>u!=uid);
+$("a").innerHTML='<option value="Tutti">A: Tutti</option>'+ks.map(u=>`<option value="${u}">A: ${e(M[u].nome)}</option>`).join("");
+if(me.admin)$("mb").innerHTML=ks.map(u=>`<div class="m">${e(M[u].nome)} <button onclick="rim('${u}')">Rimuovi</button></div>`).join("")}
+
+async function invia(){const t=$("t").value;if(!t)return;
+const x=go(t,key),a=$("a").value,now=Date.now();
+const dest=a=="Tutti"?Object.keys(M).filter(u=>u!=uid):[a];const up={};
+dest.forEach(d=>{up["posta/"+d+"/"+push(ref(db,"posta/"+d)).key]={da:me.nome,x:x,t:now}});
+up["archivio/"+push(ref(db,"archivio")).key]={da:me.nome,a:a=="Tutti"?"Tutti":(M[a]||{}).nome||"?",x:x,t:now};
+try{await update(ref(db),up);$("t").value="";pulisci();$("out").textContent="Inviato"}catch(x){$("out").textContent="Errore"}}
+
+async function leggi(){try{const s=await get(ref(db,"posta/"+uid));const L=[];
+s.forEach(c=>{L.push({f:c.val().da,x:c.val().x})});
+if(L.length)await remove(ref(db,"posta/"+uid));mostra(L)}catch(x){$("out").textContent="Errore"}}
+
+async function tutti(){if(!me.admin)return;try{const s=await get(ref(db,"archivio"));const L=[];
+s.forEach(c=>{L.push({f:c.val().da,a:c.val().a,x:c.val().x})});
+if(L.length)await remove(ref(db,"archivio"));mostra(L)}catch(x){$("out").textContent="Errore"}}
+
+async function invito(){const b=crypto.getRandomValues(new Uint8Array(8)),A="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+const c=[...b].map(v=>A[v%A.length]).join("");
+try{await set(ref(db,"inviti/"+c),true);$("inv").textContent="Codice: "+c}catch(x){$("inv").textContent="Errore"}}
+
+async function ap(u){const R=(await get(ref(db,"richieste"))).val()||{},r=R[u];if(!r)return;
+const up={};up["membri/"+u]={nome:r.nome};up["inviti/"+r.codice]=null;
+Object.keys(R).forEach(k=>{if(R[k].codice==r.codice)up["richieste/"+k]=null});
+try{await update(ref(db),up)}catch(x){}}
+const rif=u=>remove(ref(db,"richieste/"+u));
+async function rim(u){try{await update(ref(db),{["membri/"+u]:null,["posta/"+u]:null})}catch(x){}}
+
+function pulisci(){clearInterval(tm);tm=null;frozen=false;
+$("out").innerHTML="";$("ctl").classList.add("hide");$("blocca").textContent="Blocca"}
+function tick(){$("cnt").textContent=frozen?"Bloccato":"Sparisce tra "+left+" s"}
+function blocca(){frozen=!frozen;$("blocca").textContent=frozen?"Riprendi":"Blocca";tick()}
+function mostra(L){pulisci();const o=$("out");
+if(!L.length){o.textContent="Niente di nuovo";setTimeout(()=>{if(!tm)o.innerHTML=""},3000);return}
+o.innerHTML=L.map(m=>`<div class="m"><b>${e(m.f)}${m.a?" → "+e(m.a):""}</b><br>${e(go(m.x,key,1))}</div>`).join("")+'<div id="cnt"></div>';
+left=DURATA;$("ctl").classList.remove("hide");tick();
+tm=setInterval(()=>{if(!frozen){left--;if(left<=0){pulisci();return}tick()}},1000)}
+function esci(){key="";pulisci();show("home")}
+
+Object.assign(window,{entra,invia,leggi,tutti,esci,blocca,pulisci,invito,ap,rif,rim,rich});
+</script></body></html>}
 .m{background:#222;border-radius:8px;padding:6px;margin:4px 0;text-align:left}
 #out{min-height:60px}
 #cnt{color:#fa0;margin-top:6px}
