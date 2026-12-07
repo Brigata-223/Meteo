@@ -1,4 +1,3 @@
-
 <!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notifiche</title>
 <style>
 body{font-family:sans-serif;background:#111;color:#eee;margin:0;padding:8px;text-align:center;font-size:14px}
@@ -23,14 +22,14 @@ small{color:#888;word-break:break-all}
 <input id="nome" maxlength="20" placeholder="Nome" autocomplete="off">
 <input id="cod" placeholder="Codice d'invito" autocomplete="off" autocapitalize="off">
 <button onclick="rich()">Invia richiesta</button><p id="regst"></p>
-<p><small>L'amministratore del gruppo può leggere tutti i messaggi.</small></p><small class="id"></small></div>
+<p><small>I messaggi sono visibili solo a chi li riceve.</small></p><small class="id"></small></div>
 
 <div id="app" class="hide">
 <div class="r"><select id="a"></select><button onclick="esci()">Esci</button></div>
 <textarea id="t" rows="2" placeholder="Messaggio"></textarea>
 <div class="r"><button onclick="invia()">Invia</button><button onclick="leggi()">Leggi i miei</button></div>
 <div id="adm" class="hide">
-<div class="r"><button onclick="tutti()">Leggi tutti</button><button onclick="invito()">Nuovo invito</button></div>
+<button onclick="invito()">Nuovo invito</button>
 <div id="inv"></div><div id="rq"></div><div id="mb"></div></div>
 <div id="ctl" class="r hide"><button id="blocca" onclick="blocca()">Blocca</button><button onclick="pulisci()">Cancella</button></div>
 <div id="out"></div></div>
@@ -111,16 +110,11 @@ async function invia(){const t=$("t").value;if(!t)return;
 const x=go(t,key),a=$("a").value,now=Date.now();
 const dest=a=="Tutti"?Object.keys(M).filter(u=>u!=uid):[a];const up={};
 dest.forEach(d=>{up["posta/"+d+"/"+push(ref(db,"posta/"+d)).key]={da:me.nome,x:x,t:now}});
-up["archivio/"+push(ref(db,"archivio")).key]={da:me.nome,a:a=="Tutti"?"Tutti":(M[a]||{}).nome||"?",x:x,t:now};
 try{await update(ref(db),up);$("t").value="";pulisci();$("out").textContent="Inviato"}catch(x){$("out").textContent="Errore"}}
 
 async function leggi(){try{const s=await get(ref(db,"posta/"+uid));const L=[];
 s.forEach(c=>{L.push({f:c.val().da,x:c.val().x})});
 if(L.length)await remove(ref(db,"posta/"+uid));mostra(L)}catch(x){$("out").textContent="Errore"}}
-
-async function tutti(){if(!me.admin)return;try{const s=await get(ref(db,"archivio"));const L=[];
-s.forEach(c=>{L.push({f:c.val().da,a:c.val().a,x:c.val().x})});
-if(L.length)await remove(ref(db,"archivio"));mostra(L)}catch(x){$("out").textContent="Errore"}}
 
 async function invito(){const b=crypto.getRandomValues(new Uint8Array(8)),A="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const c=[...b].map(v=>A[v%A.length]).join("");
@@ -139,10 +133,10 @@ function tick(){$("cnt").textContent=frozen?"Bloccato":"Sparisce tra "+left+" s"
 function blocca(){frozen=!frozen;$("blocca").textContent=frozen?"Riprendi":"Blocca";tick()}
 function mostra(L){pulisci();const o=$("out");
 if(!L.length){o.textContent="Niente di nuovo";setTimeout(()=>{if(!tm)o.innerHTML=""},3000);return}
-o.innerHTML=L.map(m=>`<div class="m"><b>${e(m.f)}${m.a?" → "+e(m.a):""}</b><br>${e(go(m.x,key,1))}</div>`).join("")+'<div id="cnt"></div>';
+o.innerHTML=L.map(m=>`<div class="m"><b>${e(m.f)}</b><br>${e(go(m.x,key,1))}</div>`).join("")+'<div id="cnt"></div>';
 left=DURATA;$("ctl").classList.remove("hide");tick();
 tm=setInterval(()=>{if(!frozen){left--;if(left<=0){pulisci();return}tick()}},1000)}
 function esci(){key="";pulisci();show("home")}
 
-Object.assign(window,{entra,invia,leggi,tutti,esci,blocca,pulisci,invito,ap,rif,rim,rich});
+Object.assign(window,{entra,invia,leggi,esci,blocca,pulisci,invito,ap,rif,rim,rich});
 </script></body></html>
